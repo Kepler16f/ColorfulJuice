@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.content.Context
 import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.ComponentActivity
@@ -57,6 +58,7 @@ import com.colorfuljuice.bluetoothbattery.ui.screens.DeviceDetailScreen
 import com.colorfuljuice.bluetoothbattery.ui.screens.DeviceListScreen
 import com.colorfuljuice.bluetoothbattery.ui.screens.SettingsScreen
 import com.colorfuljuice.bluetoothbattery.ui.theme.BluetoothBatteryTheme
+import com.colorfuljuice.bluetoothbattery.utils.LocaleHelper
 
 class MainActivity : ComponentActivity() {
 
@@ -79,6 +81,17 @@ class MainActivity : ComponentActivity() {
     private val notificationPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { }
+
+    /**
+     * 用带目标 locale 的 Context 重建 Activity 的基 Context。
+     *
+     * Compose 的 stringResource 取的是 Activity 的 resources,
+     * 只有基 Context 本身就带对 locale,冷启动时才能直接显示目标语言,
+     * 不必等用户切一次语言才生效。
+     */
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(LocaleHelper.wrap(newBase))
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -139,18 +152,15 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /**
+     * 切换应用语言。
+     *
+     * 交给 [LocaleHelper] 处理:它会持久化选择,并在语言真的变化时重建 Activity。
+     * 重建后 attachBaseContext 会用新的 locale 重新创建 Context,Compose 的
+     * stringResource 于是能读到新语言的文案。
+     */
     private fun applyLanguage(language: String) {
-        val locale = when (language) {
-            "zh" -> java.util.Locale.SIMPLIFIED_CHINESE
-            "zh-rTW" -> java.util.Locale.TRADITIONAL_CHINESE
-            "en" -> java.util.Locale.ENGLISH
-            else -> java.util.Locale.getDefault()
-        }
-        java.util.Locale.setDefault(locale)
-        val config = resources.configuration
-        config.setLocale(locale)
-        @Suppress("DEPRECATION")
-        resources.updateConfiguration(config, resources.displayMetrics)
+        LocaleHelper.apply(this, language)
     }
 
     private fun hasAllPermissions(): Boolean {
@@ -344,7 +354,7 @@ fun PermissionsRequiredScreen(onRequestPermissions: () -> Unit) {
         )
         Spacer(modifier = Modifier.height(24.dp))
         Button(onClick = onRequestPermissions) {
-            Text("Grant Permissions")
+            Text(stringResource(R.string.common_grant_permissions))
         }
         Spacer(modifier = Modifier.height(12.dp))
         val context = androidx.compose.ui.platform.LocalContext.current
@@ -355,7 +365,7 @@ fun PermissionsRequiredScreen(onRequestPermissions: () -> Unit) {
                 context.startActivity(intent)
             }
         ) {
-            Text("Open Settings")
+            Text(stringResource(R.string.common_open_settings))
         }
     }
 }

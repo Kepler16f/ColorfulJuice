@@ -32,13 +32,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.colorfuljuice.bluetoothbattery.BluetoothBatteryViewModel
 import com.colorfuljuice.bluetoothbattery.R
 import com.colorfuljuice.bluetoothbattery.ui.theme.ConnectedGreen
+import com.colorfuljuice.bluetoothbattery.ui.theme.chargingAccentColor
 import com.colorfuljuice.bluetoothbattery.utils.BluetoothDeviceWithBattery
 import com.colorfuljuice.bluetoothbattery.utils.DeviceType
 
@@ -186,6 +186,8 @@ private fun BatteryCard(device: BluetoothDeviceWithBattery) {
 
 @Composable
 private fun StateCard(device: BluetoothDeviceWithBattery) {
+    // 充电强调色:浅色主题下白色会和卡片背景糊在一起,用深蓝才看得清
+    val accent = chargingAccentColor()
     val chargingText = when {
         !device.chargingKnown -> stringResource(R.string.device_battery_unknown)
         device.isCharging -> stringResource(R.string.charging)
@@ -209,8 +211,8 @@ private fun StateCard(device: BluetoothDeviceWithBattery) {
                 Icon(
                     imageVector = Icons.Default.Bolt,
                     contentDescription = null,
-                    // 充电时闪电标志统一用白色,和电量条/数字保持一致
-                    tint = Color.White,
+                    // 充电时闪电标志用充电强调色,和电量条/数字保持一致
+                    tint = accent,
                     modifier = Modifier.size(18.dp)
                 )
                 Spacer(modifier = Modifier.width(4.dp))
@@ -219,7 +221,7 @@ private fun StateCard(device: BluetoothDeviceWithBattery) {
                 text = chargingText,
                 style = MaterialTheme.typography.bodyLarge,
                 fontWeight = FontWeight.SemiBold,
-                color = if (device.isCharging) Color.White else MaterialTheme.colorScheme.onSurface
+                color = if (device.isCharging) accent else MaterialTheme.colorScheme.onSurface
             )
         }
     }

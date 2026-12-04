@@ -111,4 +111,16 @@
 
     <!-- Widget 連線狀態 -->
     <string name="widget_conn_state">連線狀態</string>
+    <string name="common_ok">確定</string>
+    <string name="common_refresh">重新整理</string>
+    <string name="common_grant_permissions">授予權限</string>
+    <string name="common_open_settings">開啟設定</string>
+
+    <!-- 藍牙連線/讀取失敗原因 -->
+    <string name="error_connection_timeout">連線逾時</string>
+    <string name="error_gatt">GATT 錯誤：%1$d</string>
+    <string name="error_connection_failed">連線失敗：%1$s</string>
+    <string name="error_battery_service_missing">找不到電池服務（0x180F）</string>
+    <string name="error_battery_char_missing">找不到電量特徵（0x2A19）</string>
+    <string name="error_discover_failed">服務探索失敗（狀態碼 %1$d）</string>
 </resources>

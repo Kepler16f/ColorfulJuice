@@ -21,9 +21,11 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import com.colorfuljuice.bluetoothbattery.R
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -74,7 +76,6 @@ class BluetoothBatteryService(private val context: Context) {
 
         // Headphone-specific battery UUIDs (left/right/case)
         private val HEADSET_SERVICE_UUID: UUID = UUID.fromString("00001804-0000-1000-8000-00805f9b34fb")
-        private val BATTERY_LEVEL_STATE_UUID: UUID = UUID.fromString("00002a1a-0000-1000-8000-00805f9b34fb")
 
         // Vendor-specific services for TWS earbuds
         private val APPLE_HEADPHONE_UUID: UUID = UUID.fromString("7dfc7d04-0b06-11e6-b3f4-0002a5d5c51b")
@@ -82,8 +83,6 @@ class BluetoothBatteryService(private val context: Context) {
         private val RIGHT_EAR_UUID: UUID = UUID.fromString("7dfc7d08-0b06-11e6-b3f4-0002a5d5c51b")
         private val CASE_BATTERY_UUID: UUID = UUID.fromString("7dfc7d09-0b06-11e6-b3f4-0002a5d5c51b")
 
-        // 0x1804 Headset service for some devices
-        private val HEADSET_BATTERY_UUID: UUID = UUID.fromString("00002a19-0000-1000-8000-00805f9b34fb")
 
         private const val ACTION_BATTERY_LEVEL_CHANGED = "android.bluetooth.device.action.BATTERY_LEVEL_CHANGED"
         private const val EXTRA_BATTERY_LEVEL = "android.bluetooth.device.extra.BATTERY_LEVEL"
@@ -94,6 +93,15 @@ class BluetoothBatteryService(private val context: Context) {
 
     private val _devices = MutableStateFlow<List<BluetoothDeviceWithBattery>>(emptyList())
     val devices: StateFlow<List<BluetoothDeviceWithBattery>> = _devices.asStateFlow()
+
+    /**
+     * 保护 [_devices] 的读-改-写。
+     *
+     * 设备列表会被多个来源并发改动:GATT 回调(binder 线程)、定时刷新(IO 线程)、
+     * profile 变化(主线程)。没有锁的话,后写的会覆盖先写的,表现为
+     * "刚读到的电量又变回未知"。所有对列表的替换/修改都在这把锁内完成。
+     */
+    private val devicesLock = Any()
 
     private val gattConnections = mutableMapOf<String, BluetoothGatt>()
     private val connectionJobs = mutableMapOf<String, Job>()
@@ -225,7 +233,7 @@ class BluetoothBatteryService(private val context: Context) {
         }
     }
 
-    @SuppressLint("MissingPermission")
+
     private fun refreshAllConnectedBatteries() {
         val connectedDevices = _devices.value.filter { it.isConnected }
         if (connectedDevices.isEmpty()) return
@@ -244,7 +252,7 @@ class BluetoothBatteryService(private val context: Context) {
         }
     }
 
-    @SuppressLint("MissingPermission")
+
     private fun detectDeviceType(device: BluetoothDevice): DeviceType {
         val nameLower = try { device.name?.lowercase() ?: "" } catch (_: Exception) { "" }
 
@@ -295,7 +303,6 @@ class BluetoothBatteryService(private val context: Context) {
                 addAction(BluetoothDevice.ACTION_ACL_CONNECTED)
                 addAction(BluetoothDevice.ACTION_ACL_DISCONNECTED)
                 addAction(BluetoothAdapter.ACTION_STATE_CHANGED)
-                addAction(BluetoothAdapter.ACTION_CONNECTION_STATE_CHANGED)
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 context.registerReceiver(bluetoothReceiver, filter, Context.RECEIVER_EXPORTED)
@@ -307,7 +314,7 @@ class BluetoothBatteryService(private val context: Context) {
         }
     }
 
-    @SuppressLint("MissingPermission")
+
     private fun initProfileProxies() {
         try {
             bluetoothAdapter?.getProfileProxy(context, profileListener, BluetoothProfile.HEADSET)
@@ -317,29 +324,45 @@ class BluetoothBatteryService(private val context: Context) {
         }
     }
 
-    @SuppressLint("MissingPermission")
+
     fun isBluetoothEnabled(): Boolean {
         return bluetoothAdapter?.isEnabled == true
     }
 
-    @SuppressLint("MissingPermission")
+
     fun getBondedDevices(): List<BluetoothDevice> {
         return bluetoothAdapter?.bondedDevices?.toList() ?: emptyList()
     }
 
+    /**
+     * 重新加载已配对设备列表。
+     *
+     * 这里**不能**简单地"反射读到啥就是啥":反射只反映系统蓝牙栈的缓存,
+     * 读不到时会返回 null。而 GATT 直连读到的电量(尤其是耳机的左/右耳/充电盒
+     * 三个子电量)只在 GATT 连接里存在,一旦这里用 null 覆盖,
+     * 用户只要切一下 App(回到前台会触发 loadPairedDevices)就把数据全丢了。
+     *
+     * 所以规则是:反射读得到就用反射的(更新),读不到就沿用上一轮的值。
+     * 子电量永远沿用上一轮 —— 反射里根本没有这个概念。
+     */
     @SuppressLint("MissingPermission")
     fun loadPairedDevices() {
         val pairedDevices = getBondedDevices()
+        // 先在锁外把耗时的反射读取做完,避免长时间持锁
+        val previousByAddress = synchronized(devicesLock) {
+            _devices.value.associateBy { it.address }
+        }
         val deviceList = pairedDevices.map { device ->
             val isConnected = isDeviceCurrentlyConnected(device)
             val sysBattery = getBatteryLevelFromSystem(device)
-            val batteryLevel = sysBattery?.level
+            val previous = previousByAddress[device.address]
             // 反射读不到充电态时沿用上一轮的状态(可能是 GATT 读到的),
             // 否则每次重建列表都会把"充电中"打回 false
-            val previous = _devices.value.find { it.address == device.address }
             val chargingKnown = sysBattery?.chargingKnown ?: previous?.chargingKnown ?: false
             val isCharging = if (sysBattery?.chargingKnown == true) sysBattery.isCharging
                              else previous?.isCharging ?: false
+            // 反射读不到电量时沿用上一轮的 GATT 读数,别把它抹成 null
+            val batteryLevel = sysBattery?.level ?: previous?.batteryLevel
             val name = try {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                     device.alias ?: device.name ?: "Unknown Device"
@@ -356,31 +379,48 @@ class BluetoothBatteryService(private val context: Context) {
                 name = name,
                 address = device.address,
                 batteryLevel = batteryLevel,
-                isConnected = isConnected,
+                // 连接中/已连接的状态也沿用:重建列表不该把"正在连接"打回未连接
+                isConnecting = previous?.isConnecting ?: false,
+                isConnected = isConnected || (previous?.isConnected == true),
+                error = previous?.error,
                 deviceType = type,
+                // 子电量(左右耳/充电盒)只有 GATT 能读到,永远沿用上一轮
+                batteryLeft = previous?.batteryLeft,
+                batteryRight = previous?.batteryRight,
+                batteryCase = previous?.batteryCase,
                 isCharging = isCharging,
                 chargingKnown = chargingKnown
             )
         }
-        _devices.value = deviceList
+        synchronized(devicesLock) {
+            _devices.value = deviceList
+        }
     }
 
+    /**
+     * profile(HEADSET/A2DP)连接状态变化时刷新连接标记。
+     * 同样是"反射优先、读不到沿用旧值"的合并语义。
+     */
     @SuppressLint("MissingPermission")
     private fun refreshConnectedState() {
-        val currentList = _devices.value.map { item ->
-            val connected = isDeviceCurrentlyConnected(item.device)
-            val sysBattery = getBatteryLevelFromSystem(item.device)
-            item.copy(
-                isConnected = connected,
-                batteryLevel = sysBattery?.level ?: item.batteryLevel,
-                isCharging = if (sysBattery?.chargingKnown == true) sysBattery.isCharging else item.isCharging,
-                chargingKnown = sysBattery?.chargingKnown ?: item.chargingKnown
-            )
+        val currentList = synchronized(devicesLock) {
+            _devices.value.map { item ->
+                val connected = isDeviceCurrentlyConnected(item.device)
+                val sysBattery = getBatteryLevelFromSystem(item.device)
+                item.copy(
+                    isConnected = connected,
+                    batteryLevel = sysBattery?.level ?: item.batteryLevel,
+                    isCharging = if (sysBattery?.chargingKnown == true) sysBattery.isCharging else item.isCharging,
+                    chargingKnown = sysBattery?.chargingKnown ?: item.chargingKnown
+                )
+            }
         }
-        _devices.value = currentList
+        synchronized(devicesLock) {
+            _devices.value = currentList
+        }
     }
 
-    @SuppressLint("MissingPermission")
+
     fun isDeviceCurrentlyConnected(device: BluetoothDevice): Boolean {
         try {
             val isConnectedMethod = device.javaClass.getMethod("isConnected")
@@ -409,7 +449,7 @@ class BluetoothBatteryService(private val context: Context) {
         return false
     }
 
-    @SuppressLint("MissingPermission")
+
     fun getBatteryLevelFromSystem(device: BluetoothDevice): SystemBatteryInfo? {
         var level: Int? = null
         var charging = false
@@ -430,7 +470,7 @@ class BluetoothBatteryService(private val context: Context) {
         return level?.let { SystemBatteryInfo(it, charging, chargingKnown) }
     }
 
-    @SuppressLint("MissingPermission")
+
     fun connectAndReadBattery(deviceWithBattery: BluetoothDeviceWithBattery) {
         val device = deviceWithBattery.device
         val address = deviceWithBattery.address
@@ -477,7 +517,7 @@ class BluetoothBatteryService(private val context: Context) {
                 updateDeviceByAddress(address) {
                     it.copy(
                         isConnecting = false,
-                        error = if (it.batteryLevel != null) null else "Connection timed out (连接超时)"
+                        error = if (it.batteryLevel != null) null else context.getString(R.string.error_connection_timeout)
                     )
                 }
             }
@@ -501,7 +541,7 @@ class BluetoothBatteryService(private val context: Context) {
                             it.copy(
                                 isConnecting = false,
                                 isConnected = isStillConnected,
-                                error = if (hasBattery) null else "GATT error: $status"
+                                error = if (hasBattery) null else context.getString(R.string.error_gatt, status)
                             )
                         }
                         return
@@ -569,19 +609,19 @@ class BluetoothBatteryService(private val context: Context) {
                                 }
                                 gatt.readCharacteristic(batteryCharacteristic)
                             } else {
-                                handleMissingBatteryService(address, "Battery Characteristic not found")
+                                handleMissingBatteryService(address, context.getString(R.string.error_battery_char_missing))
                             }
 
                             // Battery Power State (0x2A1A) + Battery Level Status (0x2BED):充电状态
                             setupChargingCharacteristics(gatt, address, batteryService)
                         } else {
-                            handleMissingBatteryService(address, "Battery Service (0x180F) not found")
+                            handleMissingBatteryService(address, context.getString(R.string.error_battery_service_missing))
                         }
 
                         // Try reading headphone-specific left/right/case battery
                         readHeadphoneSubBattery(gatt, address)
                     } else {
-                        handleMissingBatteryService(address, "Failed to discover services (status $status)")
+                        handleMissingBatteryService(address, context.getString(R.string.error_discover_failed, status))
                     }
                 }
 
@@ -628,13 +668,6 @@ class BluetoothBatteryService(private val context: Context) {
 
             if (gatt != null) {
                 gattConnections[address] = gatt
-                // For headphone-type devices, try reading sub-battery after a delay
-                val devType = _devices.value.find { it.address == address }?.deviceType
-                if (devType == DeviceType.HEADPHONE) {
-                    mainHandler.postDelayed({
-                        readHeadphoneSubBatteryDirect(device, address)
-                    }, 2000)
-                }
             } else {
                 throw IllegalStateException("connectGatt returned null")
             }
@@ -645,7 +678,7 @@ class BluetoothBatteryService(private val context: Context) {
             updateDeviceByAddress(address) {
                 it.copy(
                     isConnecting = false,
-                    error = if (hasBattery) null else "Connection failed: ${e.message}"
+                    error = if (hasBattery) null else context.getString(R.string.error_connection_failed, e.message ?: "")
                 )
             }
         }
@@ -773,7 +806,7 @@ class BluetoothBatteryService(private val context: Context) {
         }
     }
 
-    @SuppressLint("MissingPermission")
+
     private fun readHeadphoneSubBattery(gatt: BluetoothGatt, address: String) {
         // Try Apple-style left/right/case battery
         val appleService = gatt.getService(APPLE_HEADPHONE_UUID)
@@ -803,7 +836,7 @@ class BluetoothBatteryService(private val context: Context) {
         // Try 0x1804 headset service
         val headsetService = gatt.getService(HEADSET_SERVICE_UUID)
         if (headsetService != null) {
-            val batteryCh = headsetService.getCharacteristic(HEADSET_BATTERY_UUID)
+            val batteryCh = headsetService.getCharacteristic(BATTERY_LEVEL_UUID)
             if (batteryCh != null) {
                 gatt.setCharacteristicNotification(batteryCh, true)
                 val desc = batteryCh.getDescriptor(CLIENT_CONFIG_DESCRIPTOR_UUID)
@@ -823,78 +856,6 @@ class BluetoothBatteryService(private val context: Context) {
         }
     }
 
-    @SuppressLint("MissingPermission")
-    private fun readHeadphoneSubBatteryDirect(device: BluetoothDevice, address: String) {
-        // Try direct GATT connection for headphone sub-batteries
-        try {
-            val callback = object : BluetoothGattCallback() {
-                override fun onConnectionStateChange(gatt: BluetoothGatt, status: Int, newState: Int) {
-                    if (newState == BluetoothProfile.STATE_CONNECTED) {
-                        mainHandler.postDelayed({
-                            try { gatt.discoverServices() } catch (_: Exception) {}
-                        }, 300)
-                    } else {
-                        gatt.close()
-                    }
-                }
-
-                override fun onServicesDiscovered(gatt: BluetoothGatt, status: Int) {
-                    if (status == BluetoothGatt.GATT_SUCCESS) {
-                        readHeadphoneSubBattery(gatt, address)
-                    } else {
-                        gatt.close()
-                    }
-                }
-
-                override fun onCharacteristicRead(
-                    gatt: BluetoothGatt,
-                    characteristic: BluetoothGattCharacteristic,
-                    value: ByteArray,
-                    status: Int
-                ) {
-                    handleSubBatteryCharacteristic(characteristic.uuid, value, status, address)
-                }
-
-                @Suppress("DEPRECATION")
-                override fun onCharacteristicRead(
-                    gatt: BluetoothGatt,
-                    characteristic: BluetoothGattCharacteristic,
-                    status: Int
-                ) {
-                    handleSubBatteryCharacteristic(characteristic.uuid, characteristic.value, status, address)
-                }
-
-                override fun onCharacteristicChanged(
-                    gatt: BluetoothGatt,
-                    characteristic: BluetoothGattCharacteristic,
-                    value: ByteArray
-                ) {
-                    handleSubBatteryCharacteristic(characteristic.uuid, value, BluetoothGatt.GATT_SUCCESS, address)
-                }
-
-                @Suppress("DEPRECATION")
-                override fun onCharacteristicChanged(
-                    gatt: BluetoothGatt,
-                    characteristic: BluetoothGattCharacteristic
-                ) {
-                    handleSubBatteryCharacteristic(characteristic.uuid, characteristic.value, BluetoothGatt.GATT_SUCCESS, address)
-                }
-            }
-
-            val gatt = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                device.connectGatt(context, false, callback, BluetoothDevice.TRANSPORT_AUTO)
-            } else {
-                device.connectGatt(context, false, callback)
-            }
-
-            // Close after timeout
-            mainHandler.postDelayed({
-                try { gatt?.close() } catch (_: Exception) {}
-            }, connectionTimeoutMs + 2000)
-        } catch (e: Exception) {
-            Log.e(TAG, "Error reading sub-battery for $address", e)
-        }
-    }
 
     private fun handleSubBatteryCharacteristic(uuid: UUID, value: ByteArray?, status: Int, address: String) {
         if (status != BluetoothGatt.GATT_SUCCESS || value == null || value.isEmpty()) return
@@ -914,7 +875,7 @@ class BluetoothBatteryService(private val context: Context) {
                 Log.d(TAG, "Case battery for $address: $level%")
                 updateDeviceByAddress(address) { it.copy(batteryCase = level) }
             }
-            HEADSET_BATTERY_UUID, BATTERY_LEVEL_UUID -> {
+            BATTERY_LEVEL_UUID -> {
                 // Some headsets report sub-battery via this UUID
                 Log.d(TAG, "Headset sub-battery for $address: $level%")
                 updateDeviceByAddress(address) {
@@ -929,7 +890,7 @@ class BluetoothBatteryService(private val context: Context) {
         }
     }
 
-    @SuppressLint("MissingPermission")
+
     fun disconnectDevice(address: String) {
         connectionJobs[address]?.cancel()
         connectionJobs.remove(address)
@@ -961,25 +922,40 @@ class BluetoothBatteryService(private val context: Context) {
         }
     }
 
+    /**
+     * 更新单个设备的状态。
+     *
+     * 整个"读列表 → 改一项 → 写回"必须在 [devicesLock] 内完成:
+     * GATT 回调、定时刷新、profile 变化可能同时到达,没有锁的话
+     * 后写入的一方会拿着过期的列表快照覆盖掉先读到的新电量。
+     */
     fun updateDeviceByAddress(address: String, transform: (BluetoothDeviceWithBattery) -> BluetoothDeviceWithBattery) {
-        val currentDevices = _devices.value.toMutableList()
-        val index = currentDevices.indexOfFirst { it.address == address }
-        if (index != -1) {
-            val before = currentDevices[index]
-            val after = transform(before)
-            currentDevices[index] = after
-            _devices.value = currentDevices
+        // 变化判定与监听回调要在锁外算好,避免在锁内执行用户代码
+        var changed = false
+        var changedDevice: BluetoothDeviceWithBattery? = null
 
-            // 电量 / 子电量 / 充电状态 / 连接状态 真变化时通知监听者(由 ViewModel 决定要不要刷 widget)
-            val changed = before.batteryLevel != after.batteryLevel ||
-                    before.batteryLeft != after.batteryLeft ||
-                    before.batteryRight != after.batteryRight ||
-                    before.batteryCase != after.batteryCase ||
-                    before.isCharging != after.isCharging ||
-                    before.isConnected != after.isConnected
-            if (changed) {
-                onDeviceChangedListener?.invoke(after)
+        synchronized(devicesLock) {
+            val currentDevices = _devices.value.toMutableList()
+            val index = currentDevices.indexOfFirst { it.address == address }
+            if (index != -1) {
+                val before = currentDevices[index]
+                val after = transform(before)
+                currentDevices[index] = after
+                _devices.value = currentDevices
+
+                // 电量 / 子电量 / 充电状态 / 连接状态 真变化时通知监听者(由 ViewModel 决定要不要刷 widget)
+                changed = before.batteryLevel != after.batteryLevel ||
+                        before.batteryLeft != after.batteryLeft ||
+                        before.batteryRight != after.batteryRight ||
+                        before.batteryCase != after.batteryCase ||
+                        before.isCharging != after.isCharging ||
+                        before.isConnected != after.isConnected
+                if (changed) changedDevice = after
             }
+        }
+
+        if (changed && changedDevice != null) {
+            onDeviceChangedListener?.invoke(changedDevice)
         }
     }
 
@@ -1003,6 +979,8 @@ class BluetoothBatteryService(private val context: Context) {
     }
 
     fun destroy() {
+        // 连同 Service 自己的 scope 一起取消,否则 IO 协程会一直挂着
+        scope.cancel()
         batteryRefreshJob?.cancel()
         disconnectAll()
         try {

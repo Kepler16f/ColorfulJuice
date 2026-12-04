@@ -17,6 +17,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.colorfuljuice.bluetoothbattery.utils.BluetoothBatteryService
 import com.colorfuljuice.bluetoothbattery.utils.BluetoothDeviceWithBattery
+import com.colorfuljuice.bluetoothbattery.utils.LocaleHelper
 import com.colorfuljuice.bluetoothbattery.utils.LowBatteryAlert
 import com.colorfuljuice.bluetoothbattery.utils.UpdateManager
 import com.colorfuljuice.bluetoothbattery.utils.UpdateStatus
@@ -269,12 +270,20 @@ class BluetoothBatteryViewModel(application: Application) : AndroidViewModel(app
         }
     }
 
+    /**
+     * 切换应用语言。
+     *
+     * 除了写 DataStore,还要同步写一份 SharedPreferences 镜像:
+     * Activity 的 attachBaseContext 是同步调用,拿不到 suspend 的 DataStore,
+     * 冷启动时只能从 SharedPreferences 读目标语言(见 [LocaleHelper])。
+     */
     fun setLanguage(language: String) {
         viewModelScope.launch {
             _currentLanguage.value = language
             dataStore.edit { preferences ->
                 preferences[KEY_LANGUAGE] = language
             }
+            LocaleHelper.saveLanguage(getApplication(), language)
         }
     }
 

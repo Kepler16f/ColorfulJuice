@@ -22,3 +22,7 @@ ci_log.txt
 # OS
 .DS_Store
 Thumbs.db
+
+# 调试残留
+b64x.txt
+art.json

@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    充电状态的电量圆环(深色主题)。
+    深色卡片背景是 #2B2930,深蓝 #1565C0 在上面几乎看不见,
+    所以深色主题换成更亮的 #64B5F6,和浅色主题保持同一语义。
+    这里直接写死色值(和 widget_card_bg.xml 等一致),不引 @color/charging_accent:
+    RemoteViews 的 drawable 是在桌面进程里按桌面的配置解析的,
+    跨进程引别的包的 @color 资源不保证解析到和 App 一致的那份。
+-->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="ring"
+            android:thickness="3dp"
+            android:innerRadius="23dp"
+            android:useLevel="false">
+            <solid android:color="#E0E0E0" />
+        </shape>
+    </item>
+    <item>
+        <shape android:shape="ring"
+            android:thickness="3dp"
+            android:innerRadius="23dp"
+            android:useLevel="true">
+            <solid android:color="#64B5F6" />
+        </shape>
+    </item>
+</layer-list>

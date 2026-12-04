@@ -111,4 +111,16 @@
 
     <!-- Widget connection state -->
     <string name="widget_conn_state">Connection state</string>
+    <string name="common_ok">OK</string>
+    <string name="common_refresh">Refresh</string>
+    <string name="common_grant_permissions">Grant Permissions</string>
+    <string name="common_open_settings">Open Settings</string>
+
+    <!-- Bluetooth connection / read failure reasons -->
+    <string name="error_connection_timeout">Connection timed out</string>
+    <string name="error_gatt">GATT error: %1$d</string>
+    <string name="error_connection_failed">Connection failed: %1$s</string>
+    <string name="error_battery_service_missing">Battery service (0x180F) not found</string>
+    <string name="error_battery_char_missing">Battery characteristic (0x2A19) not found</string>
+    <string name="error_discover_failed">Service discovery failed (status %1$d)</string>
 </resources>

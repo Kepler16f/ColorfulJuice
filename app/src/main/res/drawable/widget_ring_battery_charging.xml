@@ -1,4 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+    充电状态的电量圆环(浅色主题)。
+    进度层原来用白色,浅色主题下卡片背景是 #F5F5F5,白环几乎和背景融成一片,
+    反而看不出"正在充电";改成深蓝强调色 #1565C0,浅色卡片上一眼就能看清。
+    深色主题另有一份 drawable-night/widget_ring_battery_charging.xml(亮蓝 #64B5F6)。
+-->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item>
         <shape android:shape="ring"
@@ -13,7 +19,7 @@
             android:thickness="3dp"
             android:innerRadius="23dp"
             android:useLevel="true">
-            <solid android:color="#FFFFFF" />
+            <solid android:color="#1565C0" />
         </shape>
     </item>
 </layer-list>

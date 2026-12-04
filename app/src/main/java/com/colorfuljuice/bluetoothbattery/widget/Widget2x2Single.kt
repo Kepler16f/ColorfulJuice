@@ -156,22 +156,22 @@ class Widget2x2Single : AppWidgetProvider() {
             views.setViewVisibility(R.id.widget_refresh_btn, View.GONE)
             views.setViewVisibility(R.id.widget_conn_dot, View.GONE)
         } else {
-            // 充电时电量条/圆环/闪电标志/百分比数字统一用白色,未充电时按电量等级分色
-            val color = WidgetHelper.getBatteryColor(battery, charging)
+            // 充电时电量条/圆环/闪电标志/百分比数字统一用充电强调色(深蓝,浅色主题下也看得清),未充电时按电量等级分色
+            val color = WidgetHelper.getBatteryColor(context, battery, charging)
 
             // Ring section
             views.setTextViewText(R.id.widget_ring_device_name, name)
             views.setTextViewText(R.id.widget_ring_battery_pct, if (battery != null) "$battery%" else "?")
             views.setTextColor(R.id.widget_ring_battery_pct, color)
             views.setViewVisibility(R.id.widget_ring_charging_icon, if (charging) View.VISIBLE else View.GONE)
-            // 闪电标志统一染成白色(drawable 默认是绿色)
-            views.setInt(R.id.widget_ring_charging_icon, "setColorFilter", WidgetHelper.CHARGING_COLOR)
+            // 闪电标志统一染成充电强调色(drawable 默认是绿色)
+            views.setInt(R.id.widget_ring_charging_icon, "setColorFilter", WidgetHelper.getChargingColor(context))
 
             // 连接状态小圆点:绿=已连接,灰=未连接
             views.setViewVisibility(R.id.widget_conn_dot, View.VISIBLE)
             views.setInt(R.id.widget_conn_dot, "setColorFilter", WidgetHelper.getConnDotColor(connected))
 
-            // Ring color based on battery level (white while charging)
+            // Ring color based on battery level (充电时用充电强调色圆环)
             val ringRes = when {
                 charging -> R.drawable.widget_ring_battery_charging
                 battery == null -> R.drawable.widget_ring_battery_unknown
@@ -188,8 +188,8 @@ class Widget2x2Single : AppWidgetProvider() {
 
             // Single battery bar
             views.setViewVisibility(R.id.widget_charging_icon, if (charging) View.VISIBLE else View.GONE)
-            // 闪电标志统一染成白色(drawable 默认是绿色)
-            views.setInt(R.id.widget_charging_icon, "setColorFilter", WidgetHelper.CHARGING_COLOR)
+            // 闪电标志统一染成充电强调色(drawable 默认是绿色)
+            views.setInt(R.id.widget_charging_icon, "setColorFilter", WidgetHelper.getChargingColor(context))
             if (battery != null) {
                 WidgetHelper.setBatteryBar(context, views, R.id.widget_fallback_bar, battery, battery, charging)
                 views.setTextViewText(R.id.widget_fallback_pct, "$battery%")
@@ -264,7 +264,7 @@ class Widget2x2Single : AppWidgetProvider() {
         views.setViewVisibility(rowId, View.VISIBLE)
         WidgetHelper.setBatteryBarSmall(context, views, barId, level, level, charging)
         views.setTextViewText(pctId, "$level%")
-        // 充电时数字同样用白色,和电量条保持一致
-        views.setTextColor(pctId, WidgetHelper.getBatteryColor(level, charging))
+        // 充电时数字同样用充电强调色,和电量条保持一致
+        views.setTextColor(pctId, WidgetHelper.getBatteryColor(context, level, charging))
     }
 }

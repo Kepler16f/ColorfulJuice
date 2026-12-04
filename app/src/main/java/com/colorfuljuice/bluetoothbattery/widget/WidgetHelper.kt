@@ -13,6 +13,7 @@ import android.graphics.Canvas
 import android.os.Build
 import android.util.Log
 import android.widget.RemoteViews
+import androidx.core.content.ContextCompat
 import com.colorfuljuice.bluetoothbattery.R
 import com.colorfuljuice.bluetoothbattery.utils.DeviceType
 import com.colorfuljuice.bluetoothbattery.utils.SystemBatteryInfo
@@ -115,6 +116,15 @@ object WidgetHelper {
      * [chargingKnown]=false 表示这个充电状态只是占位值(反射没读到),此时保留缓存里的旧值,
      * 避免把 GATT 读到的"充电中"冲掉。
      */
+    /**
+     * 把单条 (address -> level + charging) 写入缓存。如果 level == null 表示不可用,缓存为 -1。
+     * [chargingKnown]=false 表示这个充电状态只是占位值(反射没读到),此时保留缓存里的旧值,
+     * 避免把 GATT 读到的"充电中"冲掉。
+     *
+     * 充电态在缓存里存成**三态**:一个 boolean "charging" 加一个 boolean "known"。
+     * 只有 boolean 的话,"未知"和"确定没在充电"就分不出来了,Widget 会把
+     * "还不知道"当成"没充电",把充电中的设备画成普通状态。
+     */
     fun saveBatteryToCache(
         context: Context,
         address: String,
@@ -125,9 +135,12 @@ object WidgetHelper {
         right: Int? = null,
         case: Int? = null
     ) {
-        val safe = level ?: -1
         val cachePrefs = getCachePrefs(context)
+        val safe = level ?: -1
         val charging = if (chargingKnown) isCharging else cachePrefs.getBoolean("charging_$address", false)
+        // 充电态"已知"与否:只有真读到充电特征/反射、或从电量涨跌推断出来,
+        // 才算已知;占位值不改变原有的 known 位。
+        val known = if (chargingKnown) true else cachePrefs.getBoolean("charging_known_$address", false)
         // 值完全没变就跳过 commit:心跳每 60 秒都会打到这里,
         // 一次 commit 是一次同步落盘,没必要为"没变化"反复 fsync。
         // 时间戳不更新也无妨:缓存变"过期"后读取路径会自己反射重读,结果一样。
@@ -135,7 +148,8 @@ object WidgetHelper {
                 (right != null && cachePrefs.getInt("bat_right_$address", -1) != right) ||
                 (case != null && cachePrefs.getInt("bat_case_$address", -1) != case)
         if (!subChanged && cachePrefs.getInt("bat_$address", -2) == safe &&
-            cachePrefs.getBoolean("charging_$address", false) == charging
+            cachePrefs.getBoolean("charging_$address", false) == charging &&
+            cachePrefs.getBoolean("charging_known_$address", false) == known
         ) return
 
         // commit 而非 apply:widget 经常被系统拉起到新进程里读这份缓存,
@@ -143,6 +157,7 @@ object WidgetHelper {
         val editor = cachePrefs.edit()
             .putInt("bat_$address", safe)
             .putBoolean("charging_$address", charging)
+            .putBoolean("charging_known_$address", known)
             .putLong("bat_${address}_ts", System.currentTimeMillis())
         // 子电量(左右耳/仓)只在真读到值时才更新,不用 null 冲掉已有数据
         left?.let { editor.putInt("bat_left_$address", it) }
@@ -159,6 +174,13 @@ object WidgetHelper {
     }
 
     /** 批量写入,在 WidgetHelper 内统一打批,避免频繁 commit。充电态未知时保留缓存旧值。 */
+    /**
+     * 批量写入,在 WidgetHelper 内统一打批,避免频繁 commit。充电态未知时保留缓存旧值。
+     *
+     * 电量同样遵循"读到才写"的原则:某个设备这一轮没读到电量(level == null)时,
+     * **不能**用 -1 把缓存里已有的正确值冲掉 —— 否则 App 一次前台刷新,
+     * 就能把 widget 上原本正常的数字变成"?"。
+     */
     fun saveBatterySnapshotToCache(
         context: Context,
         devices: List<com.colorfuljuice.bluetoothbattery.utils.BluetoothDeviceWithBattery>
@@ -169,11 +191,16 @@ object WidgetHelper {
         val now = System.currentTimeMillis()
         for (device in devices) {
             val address = device.address
-            val level = device.batteryLevel ?: -1
             val charging = if (device.chargingKnown) device.isCharging
                            else cachePrefs.getBoolean("charging_$address", false)
+            val known = if (device.chargingKnown) true
+                        else cachePrefs.getBoolean("charging_known_$address", false)
+            // 这一轮没读到电量:保留缓存里的旧值(可能是 GATT 读到的),别用 -1 覆盖
+            val cached = cachePrefs.getInt("bat_$address", -2)
+            val level = device.batteryLevel ?: (if (cached in 0..100) cached else -1)
             editor.putInt("bat_$address", level)
             editor.putBoolean("charging_$address", charging)
+            editor.putBoolean("charging_known_$address", known)
             editor.putLong("bat_${address}_ts", now)
             device.batteryLeft?.let { editor.putInt("bat_left_$address", it) }
             device.batteryRight?.let { editor.putInt("bat_right_$address", it) }
@@ -187,6 +214,16 @@ object WidgetHelper {
         if (!getCachePrefs(context).contains("bat_$address")) return null
         val v = getCachePrefs(context).getInt("bat_$address", -1)
         return if (v < 0) null else v
+    }
+
+    /**
+     * 缓存里的充电态是否**已知**。
+     *
+     * 只有一个 boolean 时,"未知"和"确定没在充电"无法区分,
+     * widget 会把"还不知道"画成"没充电"。用单独的 known 位把两者分开。
+     */
+    fun getCachedChargingKnown(context: Context, address: String): Boolean {
+        return getCachePrefs(context).getBoolean("charging_known_$address", false)
     }
 
     fun getCachedCharging(context: Context, address: String): Boolean {
@@ -308,18 +345,20 @@ object WidgetHelper {
      */
     @SuppressLint("MissingPermission")
     @JvmOverloads
+    @SuppressLint("MissingPermission")
+    @JvmOverloads
     fun getBatteryInfo(context: Context, address: String, forceSystem: Boolean = false): SystemBatteryInfo? {
         val cached = getCachedBatteryLevel(context, address)
         val isFresh = System.currentTimeMillis() - getCachedBatteryTimestamp(context, address) < CACHE_TTL_MS
 
         if (!forceSystem && cached != null && isFresh) {
-            return SystemBatteryInfo(cached, getCachedCharging(context, address))
+            return SystemBatteryInfo(cached, getCachedCharging(context, address), getCachedChargingKnown(context, address))
         }
 
         readSystemBattery(context, address)?.let { live ->
             // 反射拿不到充电态时保留缓存旧值(可能是 GATT 读到的"充电中")
             var charging = if (live.chargingKnown) live.isCharging else getCachedCharging(context, address)
-            var chargingKnown = live.chargingKnown
+            var chargingKnown = live.chargingKnown || getCachedChargingKnown(context, address)
             // 充电态从未真正读到过时,用电量涨跌推断:涨=充电中,跌=未充电。
             // 手写笔等外设不暴露任何充电特征,这是它们唯一的充电检测途径;
             // 上下涨落是电量报告的物理约束,推断可靠,且之后电量的真实读数(特征/反射)随时可以纠正。
@@ -327,11 +366,14 @@ object WidgetHelper {
                 charging = live.level > cached
                 chargingKnown = true
             }
-            saveBatteryToCache(context, address, live.level, charging, chargingKnown = true)
-            return SystemBatteryInfo(live.level, charging)
+            // 充电态仍然未知时,不能把 known 硬写成 true —— 那会把"占位 false"固化成"确定没充电"
+            saveBatteryToCache(context, address, live.level, charging, chargingKnown = chargingKnown)
+            return SystemBatteryInfo(live.level, charging, chargingKnown)
         }
 
-        return cached?.let { SystemBatteryInfo(it, getCachedCharging(context, address)) }
+        return cached?.let {
+            SystemBatteryInfo(it, getCachedCharging(context, address), getCachedChargingKnown(context, address))
+        }
     }
 
     /** 反射读系统蓝牙缓存里的电量与充电状态(隐藏 API,失败返回 null)。 */
@@ -417,14 +459,24 @@ object WidgetHelper {
     }
 
     /**
-     * 充电时统一的强调色。
-     * 充电状态下电量条、闪电标志、百分比数字统一用白色,不再按电量等级分色,
-     * 避免"条是白的、数字是绿的、闪电是绿的"这种不统一。
+     * 充电时统一的强调色(随系统深/浅色主题自动切换)。
+     *
+     * 这里以前是写死的白色:深色主题下白条很清晰,但浅色主题下 widget 卡片背景是
+     * #F5F5F5,白条几乎和背景融成一片 —— 反而看不出"正在充电"。
+     * 改成读颜色资源:浅色主题用深蓝 #FF1565C0(values/colors.xml),
+     * 深色主题用亮蓝 #FF64B5F6(values-night/colors.xml),
+     * 既能和电量档位色(绿/琥珀/红)区分开,浅色深色下都看得清。
      */
-    const val CHARGING_COLOR = 0xFFFFFFFF.toInt()
+    fun getChargingColor(context: Context): Int =
+        ContextCompat.getColor(context, R.color.charging_accent)
 
-    fun getBatteryColor(level: Int?, isCharging: Boolean = false): Int {
-        if (isCharging) return CHARGING_COLOR
+    /**
+     * 电量显示颜色:充电中统一用充电强调色,否则按电量等级分色(绿/琥珀/红)。
+     *
+     * 充电时不再按电量等级分色,是为了避免"条是蓝的、数字是绿的、闪电是绿的"这种不统一。
+     */
+    fun getBatteryColor(context: Context, level: Int?, isCharging: Boolean = false): Int {
+        if (isCharging) return getChargingColor(context)
         if (level == null) return 0xFF9E9E9E.toInt()
         return when {
             level > 60 -> 0xFF4CAF50.toInt()
@@ -450,7 +502,7 @@ object WidgetHelper {
         val density = context.resources.displayMetrics.density
         val widthPx = (300 * density).toInt()
         val heightPx = (6 * density).toInt()
-        val color = getBatteryColor(level, isCharging)
+        val color = getBatteryColor(context, level, isCharging)
         val bgColor = 0xFFE0E0E0.toInt()
         val cornerRadius = 4 * density
 
@@ -479,7 +531,7 @@ object WidgetHelper {
         val density = context.resources.displayMetrics.density
         val widthPx = (300 * density).toInt()
         val heightPx = (5 * density).toInt()
-        val color = getBatteryColor(level, isCharging)
+        val color = getBatteryColor(context, level, isCharging)
         val bgColor = 0xFFE8E8E8.toInt()
         val cornerRadius = 2 * density
 

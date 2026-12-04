@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!--
+        深色主题下的充电强调色。
+        深色 widget 卡片背景是 #2B2930,深蓝 #1565C0 在上面几乎看不出,
+        所以深色主题换成更亮的 #64B5F6,与浅色主题(values/colors.xml)保持同一语义。
+    -->
+    <color name="charging_accent">#FF64B5F6</color>
+</resources>

@@ -34,6 +34,9 @@
     <string name="settings_connection">连接</string>
     <string name="settings_connection_timeout">连接超时</string>
     <string name="settings_battery_refresh_interval">电量自动刷新</string>
+    <string name="settings_battery_change_refresh">电量变化即刷新</string>
+    <string name="settings_battery_change_refresh_desc">应用内电量变化时，自动同步刷新桌面小组件</string>
+    <string name="widget_refresh">刷新</string>
     <string name="refresh_off">关闭</string>
     <string name="refresh_30s">每 30 秒</string>
     <string name="refresh_1min">每 1 分钟</string>
@@ -108,4 +111,16 @@
 
     <!-- Widget 连接状态 -->
     <string name="widget_conn_state">连接状态</string>
+    <string name="common_ok">确定</string>
+    <string name="common_refresh">刷新</string>
+    <string name="common_grant_permissions">授予权限</string>
+    <string name="common_open_settings">打开设置</string>
+
+    <!-- 蓝牙连接/读取失败原因 -->
+    <string name="error_connection_timeout">连接超时</string>
+    <string name="error_gatt">GATT 错误：%1$d</string>
+    <string name="error_connection_failed">连接失败：%1$s</string>
+    <string name="error_battery_service_missing">未找到电池服务（0x180F）</string>
+    <string name="error_battery_char_missing">未找到电量特征（0x2A19）</string>
+    <string name="error_discover_failed">服务发现失败（状态码 %1$d）</string>
 </resources>

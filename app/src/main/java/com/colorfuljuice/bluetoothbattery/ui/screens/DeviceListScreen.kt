@@ -54,7 +54,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -67,6 +66,7 @@ import com.colorfuljuice.bluetoothbattery.ui.theme.BatteryHigh
 import com.colorfuljuice.bluetoothbattery.ui.theme.BatteryLow
 import com.colorfuljuice.bluetoothbattery.ui.theme.BatteryMedium
 import com.colorfuljuice.bluetoothbattery.ui.theme.BatteryUnknown
+import com.colorfuljuice.bluetoothbattery.ui.theme.chargingAccentColor
 import com.colorfuljuice.bluetoothbattery.ui.theme.ConnectedGreen
 import com.colorfuljuice.bluetoothbattery.ui.theme.ErrorRed
 import com.colorfuljuice.bluetoothbattery.utils.BluetoothDeviceWithBattery
@@ -210,7 +210,7 @@ fun DeviceListScreen(
         ) {
             Icon(
                 imageVector = Icons.Default.Refresh,
-                contentDescription = "Refresh",
+                contentDescription = stringResource(R.string.common_refresh),
                 modifier = Modifier.rotate(rotation)
             )
         }
@@ -275,7 +275,7 @@ fun DeviceManageDialog(
         },
         confirmButton = {
             TextButton(onClick = onDismiss) {
-                Text("OK")
+                Text(stringResource(R.string.common_ok))
             }
         }
     )
@@ -506,6 +506,8 @@ fun HeadphoneBatteryIndicator(device: BluetoothDeviceWithBattery) {
 
 @Composable
 fun SubBatteryRow(label: String, level: Int, isCharging: Boolean = false) {
+    // 充电强调色:浅色主题下白色会和卡片背景糊在一起,用深蓝才看得清
+    val accent = chargingAccentColor()
     Column {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -522,8 +524,8 @@ fun SubBatteryRow(label: String, level: Int, isCharging: Boolean = false) {
                     Icon(
                         imageVector = Icons.Default.Bolt,
                         contentDescription = stringResource(R.string.charging),
-                        // 充电时闪电标志与电量条、数字统一用白色
-                        tint = Color.White,
+                        // 充电时闪电标志与电量条、数字统一用充电强调色
+                        tint = accent,
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(modifier = Modifier.width(2.dp))
@@ -532,7 +534,7 @@ fun SubBatteryRow(label: String, level: Int, isCharging: Boolean = false) {
                     text = "$level%",
                     style = MaterialTheme.typography.bodyLarge,
                     fontWeight = FontWeight.Bold,
-                    color = if (isCharging) Color.White else when {
+                    color = if (isCharging) accent else when {
                         level > 60 -> BatteryHigh
                         level > 20 -> BatteryMedium
                         else -> BatteryLow
@@ -547,7 +549,7 @@ fun SubBatteryRow(label: String, level: Int, isCharging: Boolean = false) {
                 .fillMaxWidth()
                 .height(6.dp)
                 .clip(RoundedCornerShape(3.dp)),
-            color = if (isCharging) Color.White else when {
+            color = if (isCharging) accent else when {
                 level > 60 -> BatteryHigh
                 level > 20 -> BatteryMedium
                 else -> BatteryLow
@@ -559,6 +561,8 @@ fun SubBatteryRow(label: String, level: Int, isCharging: Boolean = false) {
 
 @Composable
 fun BatteryIndicator(batteryLevel: Int?, isCharging: Boolean = false) {
+    // 充电强调色:浅色主题下白色会和卡片背景糊在一起,用深蓝才看得清
+    val accent = chargingAccentColor()
     Column {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -575,8 +579,8 @@ fun BatteryIndicator(batteryLevel: Int?, isCharging: Boolean = false) {
                     Icon(
                         imageVector = Icons.Default.Bolt,
                         contentDescription = stringResource(R.string.charging),
-                        // 充电时闪电标志与电量条、数字统一用白色
-                        tint = Color.White,
+                        // 充电时闪电标志与电量条、数字统一用充电强调色
+                        tint = accent,
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(3.dp))
@@ -585,7 +589,7 @@ fun BatteryIndicator(batteryLevel: Int?, isCharging: Boolean = false) {
                     text = if (batteryLevel != null) "$batteryLevel%" else stringResource(R.string.device_battery_unknown),
                     style = MaterialTheme.typography.bodyLarge,
                     fontWeight = FontWeight.Bold,
-                    color = if (isCharging) Color.White else when {
+                    color = if (isCharging) accent else when {
                         batteryLevel == null -> BatteryUnknown
                         batteryLevel > 60 -> BatteryHigh
                         batteryLevel > 20 -> BatteryMedium
@@ -602,7 +606,7 @@ fun BatteryIndicator(batteryLevel: Int?, isCharging: Boolean = false) {
                 .height(8.dp)
                 .clip(RoundedCornerShape(4.dp)),
             color = when {
-                isCharging -> Color.White
+                isCharging -> accent
                 batteryLevel == null -> BatteryUnknown
                 batteryLevel > 60 -> BatteryHigh
                 batteryLevel > 20 -> BatteryMedium

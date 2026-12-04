@@ -12,8 +12,8 @@ android {
         applicationId = "com.colorfuljuice.bluetoothbattery"
         minSdk = 26
         targetSdk = 34
-        versionCode = 9
-        versionName = "0.1.4"
+        versionCode = 10
+        versionName = "0.1.5_dev1"
     }
 
     buildTypes {
@@ -59,4 +59,6 @@ dependencies {
     implementation("com.google.code.gson:gson:2.14.0")
     debugImplementation("androidx.compose.ui:ui-tooling")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
+    // 单元测试:目前只有 UpdateManager.compareVersions 的纯函数测试
+    testImplementation("junit:junit:4.13.2")
 }

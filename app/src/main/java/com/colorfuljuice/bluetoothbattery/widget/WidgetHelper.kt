@@ -345,8 +345,6 @@ object WidgetHelper {
      */
     @SuppressLint("MissingPermission")
     @JvmOverloads
-    @SuppressLint("MissingPermission")
-    @JvmOverloads
     fun getBatteryInfo(context: Context, address: String, forceSystem: Boolean = false): SystemBatteryInfo? {
         val cached = getCachedBatteryLevel(context, address)
         val isFresh = System.currentTimeMillis() - getCachedBatteryTimestamp(context, address) < CACHE_TTL_MS

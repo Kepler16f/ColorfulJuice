@@ -153,22 +153,27 @@ class Widget2x2Dual : AppWidgetProvider() {
         val type2: DeviceType = address2?.let { WidgetHelper.getDeviceType(context, it) } ?: DeviceType.OTHER
 
         // 渲染签名:内容没变就别去打扰桌面进程
-        val signature = "$address1|$name1|$battery1|$charging1|$type1|$connected1|$address2|$name2|$battery2|$charging2|$type2|$connected2"
+        val signature = "$address1|$name1|$battery1|$charging1|$type1|$connected1|$address2|$name2|$battery2|$charging2|$type2|$connected2|${WidgetHelper.themeSignature(context)}"
         if (skipIfUnchanged && WidgetHelper.getRenderSignature(context, SCOPE, widgetId) == signature) {
             Log.d(TAG, "skip unchanged render for widget $widgetId")
             return
         }
 
         val views = RemoteViews(context.packageName, R.layout.widget_2x2_dual)
+        // 莫奈取色:背景/次要文字/分隔线/刷新图标跟随系统动态色板(关闭时不改动)
+        WidgetHelper.applyDynamicTheme(
+            context, views, R.id.widget_2x2_dual_root,
+            secondaryTextIds = intArrayOf(R.id.widget_dual_title, R.id.widget_dual_name1, R.id.widget_dual_name2),
+            tertiaryTextIds = intArrayOf(R.id.widget_dual_pct1, R.id.widget_dual_pct2),
+            dividerIds = intArrayOf(R.id.widget_dual_divider)
+        )
 
         // Device 1
         if (address1 != null) {
             // 充电时电量条/闪电标志/百分比数字统一用充电强调色(深蓝,浅色主题下也看得清),未充电时按电量等级分色
-            val color1 = WidgetHelper.getBatteryColor(context, battery1, charging1)
-
             views.setTextViewText(R.id.widget_dual_name1, name1)
             views.setTextViewText(R.id.widget_dual_pct1, if (battery1 != null) "$battery1%" else "?")
-            views.setTextColor(R.id.widget_dual_pct1, color1)
+            WidgetHelper.setBatteryTextColor(context, views, R.id.widget_dual_pct1, battery1, charging1)
             views.setViewVisibility(R.id.widget_dual_charging1, if (charging1) View.VISIBLE else View.GONE)
             // 闪电标志统一染成充电强调色(drawable 默认是绿色)
             views.setInt(R.id.widget_dual_charging1, "setColorFilter", WidgetHelper.getChargingColor(context))
@@ -193,11 +198,9 @@ class Widget2x2Dual : AppWidgetProvider() {
         // Device 2
         if (address2 != null) {
             // 充电时电量条/闪电标志/百分比数字统一用充电强调色(深蓝,浅色主题下也看得清),未充电时按电量等级分色
-            val color2 = WidgetHelper.getBatteryColor(context, battery2, charging2)
-
             views.setTextViewText(R.id.widget_dual_name2, name2)
             views.setTextViewText(R.id.widget_dual_pct2, if (battery2 != null) "$battery2%" else "?")
-            views.setTextColor(R.id.widget_dual_pct2, color2)
+            WidgetHelper.setBatteryTextColor(context, views, R.id.widget_dual_pct2, battery2, charging2)
             views.setViewVisibility(R.id.widget_dual_charging2, if (charging2) View.VISIBLE else View.GONE)
             // 闪电标志统一染成充电强调色(drawable 默认是绿色)
             views.setInt(R.id.widget_dual_charging2, "setColorFilter", WidgetHelper.getChargingColor(context))

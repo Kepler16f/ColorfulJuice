@@ -93,6 +93,12 @@ class BluetoothBatteryViewModel(application: Application) : AndroidViewModel(app
     // "电量变化即刷新 widget":打开后,Service 中任何一个设备的电量真变化,
     // 我们把这一帧写进 SharedPreferences 缓存,并主动给三个 WidgetProvider 发广播。
     // App 不在前台时由系统按 updatePeriodMillis(默认 30 分钟+)兜底。
+    // 桌面小组件莫奈取色:存在 widget_prefs(SharedPreferences),widget 渲染时同步读取
+    private val _widgetDynamicColor = MutableStateFlow(
+        WidgetHelper.isDynamicColorEnabled(application)
+    )
+    val widgetDynamicColor: StateFlow<Boolean> = _widgetDynamicColor.asStateFlow()
+
     private val _batteryChangeRefresh = MutableStateFlow(true)
     val batteryChangeRefresh: StateFlow<Boolean> = _batteryChangeRefresh.asStateFlow()
 
@@ -346,6 +352,14 @@ class BluetoothBatteryViewModel(application: Application) : AndroidViewModel(app
             _isLoading.value = false
             _refreshCompleted.value = true
         }
+    }
+
+    /** 切换桌面小组件莫奈取色,立即无条件重绘所有 widget。 */
+    fun setWidgetDynamicColor(enabled: Boolean) {
+        _widgetDynamicColor.value = enabled
+        val ctx = getApplication<Application>()
+        WidgetHelper.setDynamicColorEnabled(ctx, enabled)
+        WidgetHelper.refreshAllWidgets(ctx, force = false, skipUnchanged = false)
     }
 
     fun setBatteryChangeRefresh(enabled: Boolean) {

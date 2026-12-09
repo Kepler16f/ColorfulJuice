@@ -68,6 +68,8 @@
     <string name="settings_dynamic_color">莫奈取色</string>
     <string name="dynamic_color_on">已開啟</string>
     <string name="dynamic_color_off">已關閉</string>
+    <string name="settings_widget_dynamic_color">小工具莫奈取色</string>
+    <string name="settings_widget_dynamic_color_desc">桌面小工具跟隨桌布配色(Android 12+)</string>
 
     <!-- 應用程式內更新 -->
     <string name="settings_check_update_desc">檢查是否有新版本</string>

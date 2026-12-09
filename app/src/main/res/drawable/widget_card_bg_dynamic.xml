@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 莫奈取色模式的卡片背景:颜色引用系统动态色板(见 values-v31/colors_widget_dynamic.xml) -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <solid android:color="@color/widget_dyn_card_bg" />
+    <corners android:radius="12dp" />
+</shape>

@@ -68,6 +68,8 @@
     <string name="settings_dynamic_color">莫奈取色</string>
     <string name="dynamic_color_on">已开启</string>
     <string name="dynamic_color_off">已关闭</string>
+    <string name="settings_widget_dynamic_color">小组件莫奈取色</string>
+    <string name="settings_widget_dynamic_color_desc">桌面小组件跟随壁纸配色(Android 12+)</string>
 
     <!-- 应用内更新 -->
     <string name="settings_check_update_desc">检查是否有新版本</string>

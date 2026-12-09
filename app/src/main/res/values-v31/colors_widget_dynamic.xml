@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    桌面小组件莫奈取色 —— 浅色。
+    引用系统动态色板 @android:color/system_*:RemoteViews 在桌面进程里解析这些资源,
+    所以换壁纸 / 切换深浅色后,卡片底色、文字、图标、圆环会由桌面直接重新取色,
+    不需要等 App 重绘。
+    对应关系参照 Material 3:
+      accent1 = primary,accent2 = secondary,accent3 = tertiary,neutral1/2 = surface 系。
+-->
+<resources>
+    <color name="widget_dyn_card_bg">@android:color/system_accent2_50</color>
+    <color name="widget_dyn_text_primary">@android:color/system_neutral1_900</color>
+    <color name="widget_dyn_text_secondary">@android:color/system_neutral2_700</color>
+    <color name="widget_dyn_text_tertiary">@android:color/system_neutral2_600</color>
+    <color name="widget_dyn_icon">@android:color/system_neutral2_600</color>
+    <color name="widget_dyn_divider">@android:color/system_accent2_100</color>
+    <color name="widget_dyn_track">@android:color/system_accent1_100</color>
+    <color name="widget_dyn_level_high">@android:color/system_accent1_600</color>
+    <color name="widget_dyn_charging">@android:color/system_accent3_600</color>
+    <color name="widget_dyn_unknown">@android:color/system_neutral2_400</color>
+</resources>

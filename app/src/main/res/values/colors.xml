@@ -3,4 +3,23 @@
     <color name="black">#FF000000</color>
     <color name="white">#FFFFFFFF</color>
     <color name="charging_accent">#FF1565C0</color>
+
+    <!--
+        桌面小组件莫奈取色(Android 12+)用的颜色。
+        真正生效的是 values-v31 / values-night-v31 里引用 @android:color/system_* 的那份;
+        这里是低版本兜底(低于 Android 12 不会开启莫奈取色,仅为资源完整性)。
+    -->
+    <color name="widget_dyn_card_bg">#FFF5F5F5</color>
+    <color name="widget_dyn_text_primary">#FF333333</color>
+    <color name="widget_dyn_text_secondary">#FF999999</color>
+    <color name="widget_dyn_text_tertiary">#FF666666</color>
+    <color name="widget_dyn_icon">#FF999999</color>
+    <color name="widget_dyn_divider">#FFE0E0E0</color>
+    <color name="widget_dyn_track">#FFE0E0E0</color>
+    <color name="widget_dyn_level_high">#FF4CAF50</color>
+    <color name="widget_dyn_charging">#FF1565C0</color>
+    <color name="widget_dyn_unknown">#FF9E9E9E</color>
+    <!-- 中/低电量是警示语义,莫奈模式下也保持琥珀/红,不随壁纸变 -->
+    <color name="widget_level_medium">#FFFFC107</color>
+    <color name="widget_level_low">#FFF44336</color>
 </resources>

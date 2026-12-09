@@ -136,13 +136,23 @@ class Widget2x2Single : AppWidgetProvider() {
             ?: Triple(null, null, null)
 
         // 渲染签名:内容没变就别去打扰桌面进程(子电量也要参与,否则左右耳变化会被跳过)
-        val signature = "$address|$name|$battery|$charging|$type|$connected|$subLeft|$subRight|$subCase"
+        val signature = "$address|$name|$battery|$charging|$type|$connected|$subLeft|$subRight|$subCase|${WidgetHelper.themeSignature(context)}"
         if (skipIfUnchanged && WidgetHelper.getRenderSignature(context, SCOPE, widgetId) == signature) {
             Log.d(TAG, "skip unchanged render for widget $widgetId")
             return
         }
 
         val views = RemoteViews(context.packageName, R.layout.widget_2x2_single)
+        // 莫奈取色:背景/次要文字/刷新图标跟随系统动态色板(关闭时不改动)
+        WidgetHelper.applyDynamicTheme(
+            context, views, R.id.widget_2x2_single_root,
+            secondaryTextIds = intArrayOf(R.id.widget_ring_device_name),
+            tertiaryTextIds = intArrayOf(
+                R.id.widget_ring_battery_pct, R.id.widget_fallback_pct,
+                R.id.widget_left_ear_label, R.id.widget_right_ear_label, R.id.widget_case_label,
+                R.id.widget_left_ear_pct, R.id.widget_right_ear_pct, R.id.widget_case_pct
+            )
+        )
 
         if (address == null) {
             views.setTextViewText(R.id.widget_ring_device_name, context.getString(R.string.widget_tap_to_select))
@@ -151,18 +161,16 @@ class Widget2x2Single : AppWidgetProvider() {
             views.setViewVisibility(R.id.widget_ring_charging_icon, View.GONE)
             views.setViewVisibility(R.id.widget_charging_icon, View.GONE)
             views.setImageViewResource(R.id.widget_ring_icon, R.drawable.ic_device_other)
-            views.setImageViewResource(R.id.widget_ring_bg, R.drawable.widget_ring_battery_unknown)
+            views.setImageViewResource(R.id.widget_ring_bg, WidgetHelper.getRingRes(context, null, false))
             views.setInt(R.id.widget_ring_bg, "setImageLevel", 0)
             views.setViewVisibility(R.id.widget_refresh_btn, View.GONE)
             views.setViewVisibility(R.id.widget_conn_dot, View.GONE)
         } else {
             // 充电时电量条/圆环/闪电标志/百分比数字统一用充电强调色(深蓝,浅色主题下也看得清),未充电时按电量等级分色
-            val color = WidgetHelper.getBatteryColor(context, battery, charging)
-
             // Ring section
             views.setTextViewText(R.id.widget_ring_device_name, name)
             views.setTextViewText(R.id.widget_ring_battery_pct, if (battery != null) "$battery%" else "?")
-            views.setTextColor(R.id.widget_ring_battery_pct, color)
+            WidgetHelper.setBatteryTextColor(context, views, R.id.widget_ring_battery_pct, battery, charging)
             views.setViewVisibility(R.id.widget_ring_charging_icon, if (charging) View.VISIBLE else View.GONE)
             // 闪电标志统一染成充电强调色(drawable 默认是绿色)
             views.setInt(R.id.widget_ring_charging_icon, "setColorFilter", WidgetHelper.getChargingColor(context))
@@ -172,13 +180,8 @@ class Widget2x2Single : AppWidgetProvider() {
             views.setInt(R.id.widget_conn_dot, "setColorFilter", WidgetHelper.getConnDotColor(connected))
 
             // Ring color based on battery level (充电时用充电强调色圆环)
-            val ringRes = when {
-                charging -> R.drawable.widget_ring_battery_charging
-                battery == null -> R.drawable.widget_ring_battery_unknown
-                battery <= 20 -> R.drawable.widget_ring_battery_low
-                battery <= 50 -> R.drawable.widget_ring_battery_medium
-                else -> R.drawable.widget_ring_battery_high
-            }
+            // 莫奈模式下换成引用系统动态色板的圆环
+            val ringRes = WidgetHelper.getRingRes(context, battery, charging)
             views.setImageViewResource(R.id.widget_ring_bg, ringRes)
             // Ring fill level: level range 0-10000, battery is 0-100
             views.setInt(R.id.widget_ring_bg, "setImageLevel", (battery ?: 0) * 100)
@@ -193,7 +196,7 @@ class Widget2x2Single : AppWidgetProvider() {
             if (battery != null) {
                 WidgetHelper.setBatteryBar(context, views, R.id.widget_fallback_bar, battery, battery, charging)
                 views.setTextViewText(R.id.widget_fallback_pct, "$battery%")
-                views.setTextColor(R.id.widget_fallback_pct, color)
+                WidgetHelper.setBatteryTextColor(context, views, R.id.widget_fallback_pct, battery, charging)
             } else {
                 WidgetHelper.setBatteryBar(context, views, R.id.widget_fallback_bar, 0, null)
             }
@@ -265,6 +268,6 @@ class Widget2x2Single : AppWidgetProvider() {
         WidgetHelper.setBatteryBarSmall(context, views, barId, level, level, charging)
         views.setTextViewText(pctId, "$level%")
         // 充电时数字同样用充电强调色,和电量条保持一致
-        views.setTextColor(pctId, WidgetHelper.getBatteryColor(context, level, charging))
+        WidgetHelper.setBatteryTextColor(context, views, pctId, level, charging)
     }
 }

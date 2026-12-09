@@ -68,6 +68,8 @@
     <string name="settings_dynamic_color">Monet Colors</string>
     <string name="dynamic_color_on">On</string>
     <string name="dynamic_color_off">Off</string>
+    <string name="settings_widget_dynamic_color">Widget Monet Colors</string>
+    <string name="settings_widget_dynamic_color_desc">Widgets follow your wallpaper colors (Android 12+)</string>
 
     <!-- In-app update -->
     <string name="settings_check_update_desc">Check if a new version is available</string>

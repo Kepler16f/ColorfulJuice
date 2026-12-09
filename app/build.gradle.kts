@@ -12,8 +12,8 @@ android {
         applicationId = "com.colorfuljuice.bluetoothbattery"
         minSdk = 26
         targetSdk = 34
-        versionCode = 10
-        versionName = "0.1.5_dev1"
+        versionCode = 11
+        versionName = "0.1.5_dev2"
     }
 
     buildTypes {

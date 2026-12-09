@@ -1,5 +1,6 @@
 package com.colorfuljuice.bluetoothbattery.ui.screens
 
+import com.colorfuljuice.bluetoothbattery.widget.WidgetHelper
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.clickable
@@ -61,6 +62,7 @@ fun SettingsScreen(viewModel: BluetoothBatteryViewModel, modifier: Modifier = Mo
     val batteryRefreshInterval by viewModel.batteryRefreshInterval.collectAsState()
     val themeMode by viewModel.themeMode.collectAsState()
     val useDynamicColor by viewModel.useDynamicColor.collectAsState()
+    val widgetDynamicColor by viewModel.widgetDynamicColor.collectAsState()
     val batteryChangeRefresh by viewModel.batteryChangeRefresh.collectAsState()
     val lowBatteryThreshold by viewModel.lowBatteryThreshold.collectAsState()
     var showLanguageDialog by remember { mutableStateOf(false) }
@@ -144,6 +146,17 @@ fun SettingsScreen(viewModel: BluetoothBatteryViewModel, modifier: Modifier = Mo
                                else stringResource(R.string.dynamic_color_off),
                     onClick = { viewModel.setUseDynamicColor(!useDynamicColor) }
                 )
+                // 桌面小组件莫奈取色:系统动态色板从 Android 12 才有,低版本不显示这一项
+                if (WidgetHelper.isDynamicColorSupported()) {
+                    Divider(modifier = Modifier.padding(horizontal = 16.dp))
+                    SwitchSettingsItem(
+                        icon = Icons.Default.Palette,
+                        title = stringResource(R.string.settings_widget_dynamic_color),
+                        subtitle = stringResource(R.string.settings_widget_dynamic_color_desc),
+                        checked = widgetDynamicColor,
+                        onCheckedChange = { viewModel.setWidgetDynamicColor(it) }
+                    )
+                }
             }
         }
 

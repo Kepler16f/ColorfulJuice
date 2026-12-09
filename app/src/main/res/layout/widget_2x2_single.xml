@@ -154,6 +154,7 @@
             android:visibility="gone">
 
             <TextView
+                android:id="@+id/widget_left_ear_label"
                 android:layout_width="20dp"
                 android:layout_height="wrap_content"
                 android:text="L"
@@ -186,6 +187,7 @@
             android:visibility="gone">
 
             <TextView
+                android:id="@+id/widget_right_ear_label"
                 android:layout_width="20dp"
                 android:layout_height="wrap_content"
                 android:text="R"
@@ -218,6 +220,7 @@
             android:visibility="gone">
 
             <TextView
+                android:id="@+id/widget_case_label"
                 android:layout_width="20dp"
                 android:layout_height="wrap_content"
                 android:text="盒"

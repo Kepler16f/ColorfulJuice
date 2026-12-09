@@ -8,6 +8,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.os.Build
@@ -54,6 +55,9 @@ object WidgetHelper {
      * 此时 widget 不再无条件信任缓存,而是自己反射去读系统蓝牙缓存。
      */
     private const val CACHE_TTL_MS = 5 * 60 * 1000L
+
+    /** 小组件莫奈取色开关(存在 widget_prefs 里,widget 进程可同步读取)。默认开启。 */
+    private const val KEY_DYNAMIC_COLOR = "widget_dynamic_color"
 
     fun getPrefs(context: Context): SharedPreferences {
         return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -456,6 +460,112 @@ object WidgetHelper {
         }
     }
 
+    // ----- 莫奈取色(Material You 动态配色)-----
+    //
+    // 思路:能交给桌面进程解析的颜色,一律用"资源 id"下发(卡片背景、文字、刷新图标、
+    // 分隔线、电量圆环),这些资源在 values-v31 / values-night-v31 里引用
+    // @android:color/system_*,桌面按自己当前的壁纸色板 + 深浅色去解析,
+    // 换壁纸、切深色时桌面直接重新取色,不用等 App 重绘。
+    //
+    // 电量条是 App 侧画好的 Bitmap、闪电图标用的是 setColorFilter(int),
+    // 这两处只能在 App 进程里解析颜色;为此把"当前取到的颜色"写进渲染签名
+    // ([themeSignature]),下一次心跳发现配色变了就会重绘,不会一直停在旧颜色。
+
+    /** 系统是否支持莫奈取色(Android 12 / API 31 起才有 system_* 动态色板)。 */
+    fun isDynamicColorSupported(): Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+
+    /** 小组件当前是否使用莫奈取色:系统支持 且 用户没关。 */
+    fun isDynamicColorEnabled(context: Context): Boolean =
+        isDynamicColorSupported() && getPrefs(context).getBoolean(KEY_DYNAMIC_COLOR, true)
+
+    /** 写入开关(commit:紧接着就要重绘 widget,必须同步落盘)。 */
+    fun setDynamicColorEnabled(context: Context, enabled: Boolean) {
+        getPrefs(context).edit().putBoolean(KEY_DYNAMIC_COLOR, enabled).commit()
+    }
+
+    private fun isNightMode(context: Context): Boolean =
+        (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+                Configuration.UI_MODE_NIGHT_YES
+
+    /**
+     * 参与渲染签名的配色指纹:开关、深浅色、以及 App 进程里实际取到的强调色。
+     * 换壁纸 / 切深色 / 切开关后指纹变化,心跳就不会因为"电量没变"而跳过重绘。
+     */
+    fun themeSignature(context: Context): String {
+        val night = isNightMode(context)
+        if (!isDynamicColorEnabled(context)) return "static|$night"
+        val accent = ContextCompat.getColor(context, R.color.widget_dyn_level_high)
+        val charging = ContextCompat.getColor(context, R.color.widget_dyn_charging)
+        val track = ContextCompat.getColor(context, R.color.widget_dyn_track)
+        return "dyn|$night|${Integer.toHexString(accent)}|${Integer.toHexString(charging)}|${Integer.toHexString(track)}"
+    }
+
+    /** 用颜色资源设置文字颜色:API 31+ 交给桌面解析(随壁纸/深浅色实时变化),低版本退回 int。 */
+    private fun setTextColorRes(context: Context, views: RemoteViews, viewId: Int, colorRes: Int) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            views.setColorStateList(viewId, "setTextColor", colorRes)
+        } else {
+            views.setTextColor(viewId, ContextCompat.getColor(context, colorRes))
+        }
+    }
+
+    /**
+     * 莫奈模式下替换卡片的"静态"配色:背景、刷新图标、次要文字、分隔线。
+     * 关闭莫奈取色(或系统低于 Android 12)时什么都不做,保持布局里原来的颜色。
+     *
+     * 必须在设置电量文字颜色**之前**调用:RemoteViews 的动作按顺序执行,
+     * 后面 [setBatteryTextColor] 会覆盖这里给百分比设置的默认色。
+     */
+    fun applyDynamicTheme(
+        context: Context,
+        views: RemoteViews,
+        rootId: Int,
+        secondaryTextIds: IntArray = IntArray(0),
+        tertiaryTextIds: IntArray = IntArray(0),
+        dividerIds: IntArray = IntArray(0)
+    ) {
+        if (!isDynamicColorEnabled(context)) return
+        views.setInt(rootId, "setBackgroundResource", R.drawable.widget_card_bg_dynamic)
+        views.setImageViewResource(R.id.widget_refresh_btn, R.drawable.ic_widget_refresh_dynamic)
+        for (id in secondaryTextIds) setTextColorRes(context, views, id, R.color.widget_dyn_text_secondary)
+        for (id in tertiaryTextIds) setTextColorRes(context, views, id, R.color.widget_dyn_text_tertiary)
+        for (id in dividerIds) views.setInt(id, "setBackgroundResource", R.color.widget_dyn_divider)
+    }
+
+    /** 电量百分比文字的颜色资源(莫奈模式):充电=tertiary,高电量=primary,中/低保持琥珀/红。 */
+    private fun getBatteryColorRes(level: Int?, isCharging: Boolean): Int = when {
+        isCharging -> R.color.widget_dyn_charging
+        level == null -> R.color.widget_dyn_unknown
+        level > 60 -> R.color.widget_dyn_level_high
+        level > 20 -> R.color.widget_level_medium
+        else -> R.color.widget_level_low
+    }
+
+    /** 设置电量百分比文字颜色。莫奈模式走颜色资源(桌面实时取色),否则沿用原来的固定色。 */
+    fun setBatteryTextColor(context: Context, views: RemoteViews, viewId: Int, level: Int?, isCharging: Boolean) {
+        if (isDynamicColorEnabled(context)) {
+            setTextColorRes(context, views, viewId, getBatteryColorRes(level, isCharging))
+        } else {
+            views.setTextColor(viewId, getBatteryColor(context, level, isCharging))
+        }
+    }
+
+    /** 2x2 单设备的电量圆环 drawable,莫奈模式下换成引用动态色板的版本。 */
+    fun getRingRes(context: Context, level: Int?, isCharging: Boolean): Int {
+        val dynamic = isDynamicColorEnabled(context)
+        return when {
+            isCharging -> if (dynamic) R.drawable.widget_ring_dyn_charging else R.drawable.widget_ring_battery_charging
+            level == null -> if (dynamic) R.drawable.widget_ring_dyn_unknown else R.drawable.widget_ring_battery_unknown
+            level <= 20 -> if (dynamic) R.drawable.widget_ring_dyn_low else R.drawable.widget_ring_battery_low
+            level <= 50 -> if (dynamic) R.drawable.widget_ring_dyn_medium else R.drawable.widget_ring_battery_medium
+            else -> if (dynamic) R.drawable.widget_ring_dyn_high else R.drawable.widget_ring_battery_high
+        }
+    }
+
+    /** 电量条底槽颜色(莫奈模式用 accent1 浅色调,否则原来的浅灰)。 */
+    private fun getBarTrackColor(context: Context, default: Int): Int =
+        if (isDynamicColorEnabled(context)) ContextCompat.getColor(context, R.color.widget_dyn_track) else default
+
     /**
      * 充电时统一的强调色(随系统深/浅色主题自动切换)。
      *
@@ -466,7 +576,8 @@ object WidgetHelper {
      * 既能和电量档位色(绿/琥珀/红)区分开,浅色深色下都看得清。
      */
     fun getChargingColor(context: Context): Int =
-        ContextCompat.getColor(context, R.color.charging_accent)
+        if (isDynamicColorEnabled(context)) ContextCompat.getColor(context, R.color.widget_dyn_charging)
+        else ContextCompat.getColor(context, R.color.charging_accent)
 
     /**
      * 电量显示颜色:充电中统一用充电强调色,否则按电量等级分色(绿/琥珀/红)。
@@ -475,9 +586,12 @@ object WidgetHelper {
      */
     fun getBatteryColor(context: Context, level: Int?, isCharging: Boolean = false): Int {
         if (isCharging) return getChargingColor(context)
-        if (level == null) return 0xFF9E9E9E.toInt()
+        val dynamic = isDynamicColorEnabled(context)
+        if (level == null) {
+            return if (dynamic) ContextCompat.getColor(context, R.color.widget_dyn_unknown) else 0xFF9E9E9E.toInt()
+        }
         return when {
-            level > 60 -> 0xFF4CAF50.toInt()
+            level > 60 -> if (dynamic) ContextCompat.getColor(context, R.color.widget_dyn_level_high) else 0xFF4CAF50.toInt()
             level > 20 -> 0xFFFFC107.toInt()
             else -> 0xFFF44336.toInt()
         }
@@ -501,7 +615,7 @@ object WidgetHelper {
         val widthPx = (300 * density).toInt()
         val heightPx = (6 * density).toInt()
         val color = getBatteryColor(context, level, isCharging)
-        val bgColor = 0xFFE0E0E0.toInt()
+        val bgColor = getBarTrackColor(context, 0xFFE0E0E0.toInt())
         val cornerRadius = 4 * density
 
         val bitmap = Bitmap.createBitmap(widthPx, heightPx, Bitmap.Config.ARGB_8888)
@@ -530,7 +644,7 @@ object WidgetHelper {
         val widthPx = (300 * density).toInt()
         val heightPx = (5 * density).toInt()
         val color = getBatteryColor(context, level, isCharging)
-        val bgColor = 0xFFE8E8E8.toInt()
+        val bgColor = getBarTrackColor(context, 0xFFE8E8E8.toInt())
         val cornerRadius = 2 * density
 
         val bitmap = Bitmap.createBitmap(widthPx, heightPx, Bitmap.Config.ARGB_8888)

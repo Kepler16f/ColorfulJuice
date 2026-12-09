@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 莫奈取色模式的电量圆环(medium):底环与进度色引用系统动态色板 -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="ring"
+            android:thickness="3dp"
+            android:innerRadius="23dp"
+            android:useLevel="false">
+            <solid android:color="@color/widget_dyn_track" />
+        </shape>
+    </item>
+    <item>
+        <shape android:shape="ring"
+            android:thickness="3dp"
+            android:innerRadius="23dp"
+            android:useLevel="true">
+            <solid android:color="#FFC107" />
+        </shape>
+    </item>
+</layer-list>

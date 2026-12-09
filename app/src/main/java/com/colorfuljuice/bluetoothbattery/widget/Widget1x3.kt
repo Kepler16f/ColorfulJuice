@@ -135,13 +135,19 @@ class Widget1x3 : AppWidgetProvider() {
         val type: DeviceType = address?.let { WidgetHelper.getDeviceType(context, it) } ?: DeviceType.OTHER
 
         // 渲染签名:tick 高频触发,内容没变就别去打扰桌面进程
-        val signature = "$address|$name|$battery|$charging|$type|$connected"
+        val signature = "$address|$name|$battery|$charging|$type|$connected|${WidgetHelper.themeSignature(context)}"
         if (skipIfUnchanged && WidgetHelper.getRenderSignature(context, SCOPE, widgetId) == signature) {
             Log.d(TAG, "skip unchanged render for widget $widgetId")
             return
         }
 
         val views = RemoteViews(context.packageName, R.layout.widget_1x3)
+        // 莫奈取色:背景/次要文字/刷新图标跟随系统动态色板(关闭时不改动)
+        WidgetHelper.applyDynamicTheme(
+            context, views, R.id.widget_1x3_root,
+            secondaryTextIds = intArrayOf(R.id.widget_device_name),
+            tertiaryTextIds = intArrayOf(R.id.widget_battery_text)
+        )
 
         if (address == null) {
             // Show placeholder
@@ -154,12 +160,10 @@ class Widget1x3 : AppWidgetProvider() {
             views.setViewVisibility(R.id.widget_refresh_btn, View.GONE)
             views.setViewVisibility(R.id.widget_conn_dot, View.GONE)
         } else {
-            // 充电时电量条/闪电标志/百分比数字统一用充电强调色(深蓝,浅色主题下也看得清),未充电时按电量等级分色
-            val color = WidgetHelper.getBatteryColor(context, battery, charging)
-
+            // 充电时电量条/闪电标志/百分比数字统一用充电强调色,未充电时按电量等级分色(莫奈模式下取自动态色板)
             views.setTextViewText(R.id.widget_device_name, name)
             views.setTextViewText(R.id.widget_battery_text, if (battery != null) "$battery%" else "?")
-            views.setTextColor(R.id.widget_battery_text, color)
+            WidgetHelper.setBatteryTextColor(context, views, R.id.widget_battery_text, battery, charging)
             views.setViewVisibility(R.id.widget_charging_icon, if (charging) View.VISIBLE else View.GONE)
             // 闪电标志统一染成充电强调色(drawable 默认是绿色)
             views.setInt(R.id.widget_charging_icon, "setColorFilter", WidgetHelper.getChargingColor(context))

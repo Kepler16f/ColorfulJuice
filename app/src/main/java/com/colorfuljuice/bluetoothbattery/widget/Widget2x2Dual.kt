@@ -176,7 +176,7 @@ class Widget2x2Dual : AppWidgetProvider() {
             WidgetHelper.setBatteryTextColor(context, views, R.id.widget_dual_pct1, battery1, charging1)
             views.setViewVisibility(R.id.widget_dual_charging1, if (charging1) View.VISIBLE else View.GONE)
             // 闪电标志统一染成充电强调色(drawable 默认是绿色)
-            views.setInt(R.id.widget_dual_charging1, "setColorFilter", WidgetHelper.getChargingColor(context))
+            WidgetHelper.setChargingIconColor(context, views, R.id.widget_dual_charging1)
             // 连接状态小圆点:绿=已连接,灰=未连接
             views.setViewVisibility(R.id.widget_dual_conn1, View.VISIBLE)
             views.setInt(R.id.widget_dual_conn1, "setColorFilter", WidgetHelper.getConnDotColor(connected1))
@@ -203,7 +203,7 @@ class Widget2x2Dual : AppWidgetProvider() {
             WidgetHelper.setBatteryTextColor(context, views, R.id.widget_dual_pct2, battery2, charging2)
             views.setViewVisibility(R.id.widget_dual_charging2, if (charging2) View.VISIBLE else View.GONE)
             // 闪电标志统一染成充电强调色(drawable 默认是绿色)
-            views.setInt(R.id.widget_dual_charging2, "setColorFilter", WidgetHelper.getChargingColor(context))
+            WidgetHelper.setChargingIconColor(context, views, R.id.widget_dual_charging2)
             // 连接状态小圆点:绿=已连接,灰=未连接
             views.setViewVisibility(R.id.widget_dual_conn2, View.VISIBLE)
             views.setInt(R.id.widget_dual_conn2, "setColorFilter", WidgetHelper.getConnDotColor(connected2))

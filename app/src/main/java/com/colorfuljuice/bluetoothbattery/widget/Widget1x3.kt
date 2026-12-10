@@ -166,7 +166,7 @@ class Widget1x3 : AppWidgetProvider() {
             WidgetHelper.setBatteryTextColor(context, views, R.id.widget_battery_text, battery, charging)
             views.setViewVisibility(R.id.widget_charging_icon, if (charging) View.VISIBLE else View.GONE)
             // 闪电标志统一染成充电强调色(drawable 默认是绿色)
-            views.setInt(R.id.widget_charging_icon, "setColorFilter", WidgetHelper.getChargingColor(context))
+            WidgetHelper.setChargingIconColor(context, views, R.id.widget_charging_icon)
 
             // 连接状态小圆点:绿=已连接,灰=未连接(放仓充电/离开范围时一目了然)
             views.setViewVisibility(R.id.widget_conn_dot, View.VISIBLE)

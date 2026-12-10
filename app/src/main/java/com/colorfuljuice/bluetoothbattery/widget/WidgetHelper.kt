@@ -467,8 +467,8 @@ object WidgetHelper {
     // @android:color/system_*,桌面按自己当前的壁纸色板 + 深浅色去解析,
     // 换壁纸、切深色时桌面直接重新取色,不用等 App 重绘。
     //
-    // 电量条是 App 侧画好的 Bitmap、闪电图标用的是 setColorFilter(int),
-    // 这两处只能在 App 进程里解析颜色;为此把"当前取到的颜色"写进渲染签名
+    // 电量条是 App 侧画好的 Bitmap,只能在 App 进程里解析颜色(闪电图标在 API 31+ 已改用
+    // setImageTintList 资源下发,随桌面即时切换);为此把"当前取到的颜色"写进渲染签名
     // ([themeSignature]),下一次心跳发现配色变了就会重绘,不会一直停在旧颜色。
 
     /** 系统是否支持莫奈取色(Android 12 / API 31 起才有 system_* 动态色板)。 */
@@ -578,6 +578,18 @@ object WidgetHelper {
     fun getChargingColor(context: Context): Int =
         if (isDynamicColorEnabled(context)) ContextCompat.getColor(context, R.color.widget_dyn_charging)
         else ContextCompat.getColor(context, R.color.charging_accent)
+
+    /**
+     * 给闪电图标上色。莫奈模式 + Android 12+ 用 setImageTintList 下发颜色资源,
+     * 由桌面按当前壁纸和深浅色解析,切深色时立即跟着变;其余情况沿用 setColorFilter(int)。
+     */
+    fun setChargingIconColor(context: Context, views: RemoteViews, viewId: Int) {
+        if (isDynamicColorEnabled(context) && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            views.setColorStateList(viewId, "setImageTintList", R.color.widget_dyn_charging)
+        } else {
+            views.setInt(viewId, "setColorFilter", getChargingColor(context))
+        }
+    }
 
     /**
      * 电量显示颜色:充电中统一用充电强调色,否则按电量等级分色(绿/琥珀/红)。

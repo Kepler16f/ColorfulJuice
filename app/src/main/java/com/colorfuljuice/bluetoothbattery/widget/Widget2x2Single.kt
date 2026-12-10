@@ -173,7 +173,7 @@ class Widget2x2Single : AppWidgetProvider() {
             WidgetHelper.setBatteryTextColor(context, views, R.id.widget_ring_battery_pct, battery, charging)
             views.setViewVisibility(R.id.widget_ring_charging_icon, if (charging) View.VISIBLE else View.GONE)
             // 闪电标志统一染成充电强调色(drawable 默认是绿色)
-            views.setInt(R.id.widget_ring_charging_icon, "setColorFilter", WidgetHelper.getChargingColor(context))
+            WidgetHelper.setChargingIconColor(context, views, R.id.widget_ring_charging_icon)
 
             // 连接状态小圆点:绿=已连接,灰=未连接
             views.setViewVisibility(R.id.widget_conn_dot, View.VISIBLE)
@@ -192,7 +192,7 @@ class Widget2x2Single : AppWidgetProvider() {
             // Single battery bar
             views.setViewVisibility(R.id.widget_charging_icon, if (charging) View.VISIBLE else View.GONE)
             // 闪电标志统一染成充电强调色(drawable 默认是绿色)
-            views.setInt(R.id.widget_charging_icon, "setColorFilter", WidgetHelper.getChargingColor(context))
+            WidgetHelper.setChargingIconColor(context, views, R.id.widget_charging_icon)
             if (battery != null) {
                 WidgetHelper.setBatteryBar(context, views, R.id.widget_fallback_bar, battery, battery, charging)
                 views.setTextViewText(R.id.widget_fallback_pct, "$battery%")
